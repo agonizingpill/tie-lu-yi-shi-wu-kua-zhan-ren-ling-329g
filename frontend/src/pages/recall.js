@@ -48,27 +48,34 @@ export async function recall(main) {
     result.innerHTML = '<p class="empty">正在读取线索单…</p>';
     try {
       let bundle = await api.search(id);
-      for (let i = 0; wait && i < 35 && bundle.search.status === 'queued'; i++) {
+      for (let i = 0; wait && i < 35 && (bundle.search.status === 'queued' || bundle.pending); i++) {
         await new Promise(resolve => setTimeout(resolve, 400));
         if (requestId !== activeRequest || !result.isConnected) return;
         bundle = await api.search(id);
       }
       if (requestId !== activeRequest || !result.isConnected) return;
-      const {search, candidates} = bundle;
+      const {search, candidates, pending} = bundle;
       const summary = search.model_summary;
       result.innerHTML = `<div class="recall-head"><div><span class="stamp">线索 #${search.id}</span>
       <p>${escape(search.description)}</p></div>${status(search.status)}</div>
       ${summary ? '<p class="muted mono">FeatureHasher · ' + summary.dimensions + ' 维 · 对比 ' + summary.compared
-        + ' 件 · 可核验 ' + summary.usable + ' 件</p>' : ''}
+        + ' 件 · 可核验 ' + summary.usable + ' 件 · 名单 v' + search.active_revision + '</p>' : ''}
+      ${pending ? '<p class="message">补登封袋触发重算，新名单生效前核验仍以当前名单为准。</p>' : ''}
       ${candidates.length ? candidates.map(hit => resultTicket(hit, mayClaim)).join('')
-        : '<p class="empty">' + (search.status === 'queued' ? '匹配处理中。可稍后从历史区重新打开。'
+        : '<p class="empty">' + (search.status === 'queued' || pending ? '匹配处理中。可稍后从历史区重新打开。'
           : '当前没有可展示的封袋候选。请核对日期与公开描述。') + '</p>'}`;
       result.querySelectorAll('form[data-seal]').forEach(form => formAction(form, message, async body => {
-        const claim = await api.claim({search_id: search.id, seal_id: form.dataset.seal, answer: body.answer});
-        store.selectedClaim = claim.id;
-        await select(search.id, false);
-        message.innerHTML = '<p class="message" role="status">封袋已锁定。'
-          + '<a href="#claims">前往认领交付，办理认领单 #' + claim.id + '</a></p>';
+        try {
+          const claim = await api.claim({search_id: search.id, seal_id: form.dataset.seal, answer: body.answer,
+            revision: search.active_revision});
+          store.selectedClaim = claim.id;
+          await select(search.id, false);
+          message.innerHTML = '<p class="message" role="status">封袋已锁定。'
+            + '<a href="#claims">前往认领交付，办理认领单 #' + claim.id + '</a></p>';
+        } catch (error) {
+          await select(search.id, false).catch(() => {});
+          throw error;
+        }
       }));
     } catch (error) {
       showMessage(result, error.message, 'error');

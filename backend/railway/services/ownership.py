@@ -15,8 +15,11 @@ def verify_claim(body, user):
         bag = find_bag(db, body.seal_id, lock=True)
         search = get_search(db, body.search_id, lock=True)
         check_scope(search, user)
-        hit = db.execute("SELECT auditable FROM recall_hits WHERE search_id = %s AND seal_id = %s",
-                         (body.search_id, body.seal_id)).fetchone()
+        if not search["active_revision"] or body.revision != search["active_revision"]:
+            raise HTTPException(409, "候选名单已更新，请刷新线索单后按新名单核验")
+        hit = db.execute("""
+            SELECT auditable FROM recall_hits WHERE search_id = %s AND revision = %s AND seal_id = %s
+        """, (body.search_id, body.revision, body.seal_id)).fetchone()
         if not hit or not hit["auditable"]:
             raise HTTPException(409, "缺少可核对的公开词证据，单凭哈希候选不得认领")
         if bag["state"] != BagState.SEALED:
@@ -25,9 +28,9 @@ def verify_claim(body, user):
             raise HTTPException(409, "本线索单已认领另一封袋")
         if matches_proof(body.seal_id, body.answer, bag["proof_digest"]):
             claim = db.execute("""
-                INSERT INTO claims (search_id, seal_id, pickup_station, status, verified_by)
-                VALUES (%s, %s, %s, 'verified', %s) RETURNING id, seal_id, pickup_station, status
-            """, (body.search_id, body.seal_id, user["station_code"], user["email"])).fetchone()
+                INSERT INTO claims (search_id, revision, seal_id, pickup_station, status, verified_by)
+                VALUES (%s, %s, %s, %s, 'verified', %s) RETURNING id, seal_id, pickup_station, status
+            """, (body.search_id, body.revision, body.seal_id, user["station_code"], user["email"])).fetchone()
             set_custody(db, body.seal_id, BagState.RESERVED, bag["current_station"])
             append_event(db, body.seal_id, user["email"], "claim_verified",
                          f"线索单 {body.search_id} 私密特征通过，封袋锁定")

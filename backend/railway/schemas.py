@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from railway.enums import Category
 
@@ -54,6 +54,7 @@ class ClaimProof(Input):
     search_id: int
     seal_id: Seal
     answer: Proof
+    revision: int = Field(ge=1)
 
 
 class DispatchRequest(Input):

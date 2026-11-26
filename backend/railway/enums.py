@@ -24,6 +24,13 @@ class SearchState(StrEnum):
     FAILED = "failed"
 
 
+class ListState(StrEnum):
+    BUILDING = "building"
+    ACTIVE = "active"
+    EXPIRED = "expired"
+    FAILED = "failed"
+
+
 class Role(StrEnum):
     CLERK = "clerk"
     DISPATCHER = "dispatcher"
